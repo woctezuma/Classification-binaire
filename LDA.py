@@ -52,7 +52,8 @@ class LDA(ModeleGeneratif):
         )
         Y_pred = np.array(self.Y)
         for i in range(len(self.Y)):
-            Y_pred[i] = 1.0 / (1 + math.exp(-gamma - np.dot(self.X[i, :], beta)))
+            proba = 1.0 / (1 + math.exp(-gamma - np.dot(self.X[i, :], beta)))
+            Y_pred[i] = 1.0 if proba >= 0.5 else 0.0
         return sum(abs(self.Y - Y_pred)) / len(self.Y)
 
     def get_separator(self):

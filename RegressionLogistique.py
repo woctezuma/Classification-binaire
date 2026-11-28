@@ -1,5 +1,3 @@
-import math
-
 import numpy as np
 
 from ModeleDiscriminatif import ModeleDiscriminatif
@@ -24,20 +22,19 @@ class RegressionLogistique(ModeleDiscriminatif):
                 np.dot(self.X.T, (self.Y - mu)),
             )
             self.beta += delta_beta
-            if all(delta_beta < 1e-8):
-                break
-            for row_no, row in enumerate(self.X):
-                mu[row_no] = 1.0 / (1 + math.exp(-np.dot(row, self.beta)))
+            z = np.clip(np.dot(self.X, self.beta), -700, 700)
+            mu = 1.0 / (1 + np.exp(-z))
             num_iter += 1
+            if all(abs(delta_beta) < 1e-8):
+                break
         return
 
     def get_error(self, filename):
         self.read_data(filename)
-        mu = np.linspace(0, 0, len(self.Y))
-        for row_no, row in enumerate(self.X):
-            mu[row_no] = 1.0 / (1 + math.exp(-np.dot(row, self.beta)))
+        z = np.clip(np.dot(self.X, self.beta), -700, 700)
+        mu = 1.0 / (1 + np.exp(-z))
         # noinspection PyPep8Naming
-        Y_pred = mu
+        Y_pred = np.where(mu >= 0.5, 1.0, 0.0)
         return sum(abs(self.Y - Y_pred)) / len(self.Y)
 
     def get_separator(self):

@@ -17,7 +17,7 @@ class RegressionLineaire(ModeleDiscriminatif):
     def get_error(self, filename):
         self.read_data(filename)
         # noinspection PyPep8Naming
-        Y_pred = np.dot(self.X, self.beta)
+        Y_pred = np.where(np.dot(self.X, self.beta) >= 0.5, 1.0, 0.0)
         return sum(abs(self.Y - Y_pred)) / len(self.Y)
 
     def get_separator(self):
