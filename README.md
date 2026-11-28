@@ -1,4 +1,4 @@
-﻿# Classification binaire
+# Classification binaire
 
 [![Build status][Build image]][Build]
 [![Code coverage][Codecov image]][Codecov]
@@ -6,12 +6,17 @@
   [Build]: <https://github.com/woctezuma/Classification-binaire/actions>
   [Build image]: <https://github.com/woctezuma/Classification-binaire/workflows/Python package/badge.svg?branch=master>
 
-  [PyUp]: https://pyup.io/repos/github/woctezuma/Classification-binaire/
-  [Dependency image]: https://pyup.io/repos/github/woctezuma/Classification-binaire/shield.svg
-  [Python3 image]: https://pyup.io/repos/github/woctezuma/Classification-binaire/python-3-shield.svg
-
   [Codecov]: https://codecov.io/gh/woctezuma/Classification-binaire
   [Codecov image]: https://codecov.io/gh/woctezuma/Classification-binaire/branch/master/graph/badge.svg
+
+## Utilisation
+
+```bash
+pip install -r requirements.txt
+pytest tests.py
+```
+
+Chaque classifieur peut aussi être exécuté individuellement, par exemple `python LDA.py`.
 
 ## Modèle discriminatif
 
