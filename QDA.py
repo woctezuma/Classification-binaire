@@ -59,8 +59,8 @@ class QDA(ModeleGeneratif):
                 ]
             ],
         )
-        self.sigma1 /= n
-        self.sigma0 /= n
+        self.sigma1 /= N1
+        self.sigma0 /= n - N1
         return
 
     def get_error(self, filename):
@@ -78,7 +78,7 @@ class QDA(ModeleGeneratif):
         # noinspection PyPep8Naming
         Y_pred = np.array(self.Y)
         for i in range(len(self.Y)):
-            Y_pred[i] = 1.0 / (
+            proba = 1.0 / (
                 1
                 + math.exp(
                     -gamma
@@ -86,6 +86,7 @@ class QDA(ModeleGeneratif):
                     - 0.5 * np.dot(self.X[i, :].T, np.dot(alpha, self.X[i, :])),
                 )
             )
+            Y_pred[i] = 1.0 if proba >= 0.5 else 0.0
         return sum(abs(self.Y - Y_pred)) / len(self.Y)
 
     def get_separator(self):
