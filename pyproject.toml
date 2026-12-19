@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "classification-binaire"
+version = "0.2.0"
+description = "Classifieurs binaires pédagogiques en NumPy"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "Wok" }]
+dependencies = [
+    "numpy>=2.1",
+    "matplotlib>=3.10",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=6",
+    "flake8>=7",
+]
+
+[project.scripts]
+classification-binaire-compare = "compare_models:main"
+
+[project.urls]
+Source = "https://github.com/woctezuma/Classification-binaire"
+
+[tool.setuptools]
+py-modules = [
+    "LDA",
+    "QDA",
+    "Modele",
+    "ModeleDiscriminatif",
+    "ModeleGeneratif",
+    "RegressionLineaire",
+    "RegressionLogistique",
+    "load_data",
+    "metrics",
+    "model_selection",
+    "compare_models",
+]
+
+[tool.setuptools.data-files]
+"share/classification-binaire/data" = [
+    "data/classification*",
+    "data/README.md",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-config --strict-markers"
