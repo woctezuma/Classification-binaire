@@ -1,125 +1,140 @@
-import math
-
 import numpy as np
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
 
+from Modele import run_cli
 from ModeleGeneratif import ModeleGeneratif
 
 
-def conique(gamma, beta, alpha, absc, ordo):
-    return (
-        gamma
-        + np.dot(np.array([absc, ordo]).T, beta)
-        + 0.5 * np.dot(np.array([absc, ordo]).T, np.dot(alpha, np.array([absc, ordo])))
-    )
-
-
 class QDA(ModeleGeneratif):
-    """Quadratic Discriminant Analysis (QDA)."""
+    """Quadratic Discriminant Analysis using covariance eigendecompositions."""
 
-    def __init__(self):
-        ModeleGeneratif.__init__(self)
-        self.sigma1 = np.array(0)
-        self.sigma0 = np.array(0)
-        return
+    def __init__(self, reg_covar=1e-6, grid_size=200):
+        super().__init__()
+        if reg_covar < 0:
+            raise ValueError('reg_covar must be non-negative.')
+        if grid_size < 2:
+            raise ValueError('grid_size must be at least 2.')
+        self.reg_covar = reg_covar
+        self.grid_size = grid_size
+        self.sigma1 = None
+        self.sigma0 = None
 
     def set_name(self):
         return 'QDA'
 
-    def train(self, filename):
-        self.read_data(filename)
-        # noinspection PyPep8Naming
-        N1 = sum(self.Y)
-        n = len(self.Y)
-        self.pi = N1 / n
-        self.mu1 = np.array(
-            [np.dot(self.X[:, i], self.Y) for i in range(len(self.X[0, :]))],
-        )
-        self.mu0 = np.array(
-            [np.dot(self.X[:, i], (1 - self.Y)) for i in range(len(self.X[0, :]))],
-        )
-        self.mu1 /= N1
-        self.mu0 /= n - N1
-        self.sigma1 = sum(
-            [
-                np.outer(z, z)
-                for z in [
-                    (self.X[i, :] - self.mu1)
-                    for i in range(len(self.Y))
-                    if self.Y[i] == 1
-                ]
-            ],
-        )
-        self.sigma0 = sum(
-            [
-                np.outer(z, z)
-                for z in [
-                    (self.X[i, :] - self.mu0)
-                    for i in range(len(self.Y))
-                    if self.Y[i] == 0
-                ]
-            ],
-        )
-        self.sigma1 /= N1
-        self.sigma0 /= n - N1
-        return
-
-    def get_error(self, filename):
-        self.read_data(filename)
-        invsigma1 = np.linalg.inv(self.sigma1)
-        invsigma0 = np.linalg.inv(self.sigma0)
-        alpha = 0.5 * (invsigma0 - invsigma1)
-        beta = np.dot(invsigma1, self.mu1) - np.dot(invsigma0, self.mu0)
-        gamma = (
-            math.log(self.pi / (1 - self.pi))
-            + 0.5 * math.log(np.linalg.det(self.sigma0) / np.linalg.det(self.sigma1))
-            - 0.5 * np.dot(self.mu1.T, np.dot(invsigma1, self.mu1))
-            + 0.5 * np.dot(self.mu0.T, np.dot(invsigma0, self.mu0))
-        )
-        # noinspection PyPep8Naming
-        Y_pred = np.array(self.Y)
-        for i in range(len(self.Y)):
-            proba = 1.0 / (
-                1
-                + math.exp(
-                    -gamma
-                    - np.dot(self.X[i, :], beta)
-                    - 0.5 * np.dot(self.X[i, :].T, np.dot(alpha, self.X[i, :])),
-                )
+    def _decompose_covariance(self, covariance, class_name):
+        eigenvalues, eigenvectors = np.linalg.eigh(covariance)
+        if np.any(eigenvalues <= 0):
+            raise ValueError(
+                f'QDA covariance for class {class_name} is singular; '
+                'increase reg_covar.',
             )
-            Y_pred[i] = 1.0 if proba >= 0.5 else 0.0
-        return sum(abs(self.Y - Y_pred)) / len(self.Y)
+        return eigenvalues, eigenvectors
 
-    def get_separator(self):
-        invsigma1 = np.linalg.inv(self.sigma1)
-        invsigma0 = np.linalg.inv(self.sigma0)
-        alpha = 0.5 * (invsigma0 - invsigma1)
-        beta = np.dot(invsigma1, self.mu1) - np.dot(invsigma0, self.mu0)
-        gamma = (
-            math.log(self.pi / (1 - self.pi))
-            + 0.5 * math.log(np.linalg.det(self.sigma0) / np.linalg.det(self.sigma1))
-            - 0.5 * np.dot(self.mu1.T, np.dot(invsigma1, self.mu1))
-            + 0.5 * np.dot(self.mu0.T, np.dot(invsigma0, self.mu0))
+    def fit(self, X, y):
+        X, y = self._validate_training_data(X, y)
+        class_1 = y == 1.0
+        class_0 = ~class_1
+        X1, X0 = X[class_1], X[class_0]
+        n1, n0 = len(X1), len(X0)
+
+        self.pi = n1 / len(y)
+        self.mu1 = X1.mean(axis=0)
+        self.mu0 = X0.mean(axis=0)
+        centered_1 = X1 - self.mu1
+        centered_0 = X0 - self.mu0
+        regularization = self.reg_covar * np.eye(X.shape[1])
+        self.sigma1 = centered_1.T @ centered_1 / n1 + regularization
+        self.sigma0 = centered_0.T @ centered_0 / n0 + regularization
+
+        self.eigenvalues1_, self.eigenvectors1_ = self._decompose_covariance(
+            self.sigma1,
+            1,
         )
-        abscisse_possible = np.linspace(min(self.X[:, -2]), max(self.X[:, -2]))
-        ordonnee_possible = np.linspace(min(self.X[:, -1]), max(self.X[:, -1]), 500)
-        abscisse = []
-        ordonnee = []
-        for i in range(2, len(abscisse_possible)):
-            ma_conique = [
-                abs(conique(gamma, beta, alpha, abscisse_possible[i], ordo))
-                for ordo in ordonnee_possible
+        self.eigenvalues0_, self.eigenvectors0_ = self._decompose_covariance(
+            self.sigma0,
+            0,
+        )
+        self.log_det1_ = float(np.log(self.eigenvalues1_).sum())
+        self.log_det0_ = float(np.log(self.eigenvalues0_).sum())
+        self.log_prior_ = float(np.log(self.pi / (1.0 - self.pi)))
+        self._set_training_data(X, y)
+        return self
+
+    @staticmethod
+    def _mahalanobis(X, mean, eigenvalues, eigenvectors):
+        projected = (X - mean) @ eigenvectors
+        return np.sum(projected * projected / eigenvalues, axis=1)
+
+    def decision_function(self, X):
+        X = self._validate_prediction_data(X)
+        distance_1 = self._mahalanobis(
+            X,
+            self.mu1,
+            self.eigenvalues1_,
+            self.eigenvectors1_,
+        )
+        distance_0 = self._mahalanobis(
+            X,
+            self.mu0,
+            self.eigenvalues0_,
+            self.eigenvectors0_,
+        )
+        return (
+            self.log_prior_
+            + 0.5 * (self.log_det0_ - self.log_det1_)
+            - 0.5 * distance_1
+            + 0.5 * distance_0
+        )
+
+    def get_separator(self, X=None):
+        X = self._resolve_plot_features(X)
+        x_padding = max(float(np.ptp(X[:, 0])) * 0.05, 1e-6)
+        y_padding = max(float(np.ptp(X[:, 1])) * 0.05, 1e-6)
+        x_values = np.linspace(
+            X[:, 0].min() - x_padding,
+            X[:, 0].max() + x_padding,
+            self.grid_size,
+        )
+        y_values = np.linspace(
+            X[:, 1].min() - y_padding,
+            X[:, 1].max() + y_padding,
+            self.grid_size,
+        )
+        grid_x, grid_y = np.meshgrid(x_values, y_values)
+        grid = np.column_stack((grid_x.ravel(), grid_y.ravel()))
+        scores = self.decision_function(grid).reshape(grid_x.shape)
+
+        figure = Figure()
+        FigureCanvasAgg(figure)
+        try:
+            axis = figure.add_subplot(111)
+            contour = axis.contour(
+                grid_x,
+                grid_y,
+                scores,
+                levels=[0.0],
+            )
+            segments = [
+                segment for segment in contour.allsegs[0] if len(segment) > 1
             ]
-            mon_minimum = min(ma_conique)
-            mon_rang = np.nonzero(ma_conique == mon_minimum)[0]
-            if mon_minimum < 0.3 and (
-                len(ordonnee) == 0
-                or abs(ordonnee[-1] - ordonnee_possible[mon_rang]) < 1
-            ):
-                abscisse.append(abscisse_possible[i])
-                ordonnee.append(ordonnee_possible[mon_rang])
-        return abscisse, ordonnee
+        finally:
+            figure.clear()
+
+        if not segments:
+            return np.array([]), np.array([])
+
+        x_parts = []
+        y_parts = []
+        for index, segment in enumerate(segments):
+            if index:
+                x_parts.append(np.array([np.nan]))
+                y_parts.append(np.array([np.nan]))
+            x_parts.append(segment[:, 0])
+            y_parts.append(segment[:, 1])
+        return np.concatenate(x_parts), np.concatenate(y_parts)
 
 
-if __name__ == "__main__":
-    my_classifier = QDA()
-    my_classifier.main()
+if __name__ == '__main__':
+    run_cli(QDA)
