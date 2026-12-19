@@ -1,32 +1,39 @@
 import numpy as np
 
+from Modele import run_cli
 from ModeleDiscriminatif import ModeleDiscriminatif
 
 
 class RegressionLineaire(ModeleDiscriminatif):
-    """Régression linéaire."""
+    """Linear regression with a 0.5 classification threshold."""
 
     def set_name(self):
         return 'RegressionLineaire'
 
-    def train(self, filename):
-        self.read_data(filename)
-        self.beta = np.linalg.solve(np.dot(self.X.T, self.X), np.dot(self.X.T, self.Y))
-        return
+    def fit(self, X, y):
+        X, y = self._validate_training_data(X, y)
+        design = self._add_intercept(X)
+        self.beta = np.linalg.lstsq(design, y, rcond=None)[0]
+        self._set_training_data(X, y)
+        return self
 
-    def get_error(self, filename):
-        self.read_data(filename)
-        # noinspection PyPep8Naming
-        Y_pred = np.where(np.dot(self.X, self.beta) >= 0.5, 1.0, 0.0)
-        return sum(abs(self.Y - Y_pred)) / len(self.Y)
+    def decision_function(self, X):
+        X = self._validate_prediction_data(X)
+        return self._add_intercept(X) @ self.beta - 0.5
 
-    def get_separator(self):
-        abscisse = np.linspace(min(self.X[:, -2]), max(self.X[:, -2]))
-        valeur = 0.5
-        ordonnee = (valeur - self.beta[0] - self.beta[1] * abscisse) / self.beta[2]
-        return abscisse, ordonnee
+    def predict_proba(self, X):
+        probability_1 = np.clip(self.decision_function(X) + 0.5, 0.0, 1.0)
+        return np.column_stack((1.0 - probability_1, probability_1))
+
+    def get_separator(self, X=None):
+        X = self._resolve_plot_features(X)
+        return self._linear_separator(
+            X,
+            intercept=self.beta[0],
+            coefficients=self.beta[1:],
+            threshold=0.5,
+        )
 
 
-if __name__ == "__main__":
-    my_classifier = RegressionLineaire()
-    my_classifier.main()
+if __name__ == '__main__':
+    run_cli(RegressionLineaire)

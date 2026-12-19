@@ -1,4 +1,15 @@
+[run]
+branch = True
+source = .
+omit =
+    tests/*
+    build/*
+    dist/*
+    */site-packages/*
+
 [report]
+fail_under = 85
+show_missing = True
 exclude_lines =
     pragma: no cover
     def __repr__

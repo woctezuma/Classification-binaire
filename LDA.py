@@ -1,73 +1,66 @@
-import math
-
 import numpy as np
 
+from Modele import run_cli
 from ModeleGeneratif import ModeleGeneratif
 
 
 class LDA(ModeleGeneratif):
-    """Linear Discriminant Analysis (LDA)."""
+    """Linear Discriminant Analysis with optional covariance regularization."""
 
-    def __init__(self):
-        ModeleGeneratif.__init__(self)
-        self.sigma = np.array(0)
-        return
+    def __init__(self, reg_covar=1e-6):
+        super().__init__()
+        if reg_covar < 0:
+            raise ValueError('reg_covar must be non-negative.')
+        self.reg_covar = reg_covar
+        self.sigma = None
+        self.beta_ = None
+        self.gamma_ = None
 
     def set_name(self):
         return 'LDA'
 
-    def train(self, filename):
-        self.read_data(filename)
-        # noinspection PyPep8Naming
-        N1 = sum(self.Y)
-        n = len(self.Y)
-        self.pi = N1 / n
-        self.mu1 = np.array(
-            [np.dot(self.X[:, i], self.Y) for i in range(len(self.X[0, :]))],
-        )
-        self.mu0 = np.array(
-            [np.dot(self.X[:, i], (1 - self.Y)) for i in range(len(self.X[0, :]))],
-        )
-        self.mu1 /= N1
-        self.mu0 /= n - N1
-        self.sigma = sum(
-            [
-                np.outer(z, z)
-                for z in [
-                    (self.X[i, :] - self.Y[i] * self.mu1 - (1 - self.Y[i]) * self.mu0)
-                    for i in range(len(self.Y))
-                ]
-            ],
-        )
-        self.sigma /= n
-        return
+    def fit(self, X, y):
+        X, y = self._validate_training_data(X, y)
+        class_1 = y == 1.0
+        class_0 = ~class_1
+        n = len(y)
+        n1 = int(np.sum(class_1))
 
-    # noinspection PyPep8Naming
-    def get_error(self, filename):
-        self.read_data(filename)
-        beta = np.linalg.solve(self.sigma, self.mu1 - self.mu0)
-        temp = np.linalg.solve(self.sigma, self.mu1 + self.mu0)
-        gamma = -0.5 * np.dot((self.mu1 - self.mu0).T, temp) + math.log(
-            self.pi / (1 - self.pi),
-        )
-        Y_pred = np.array(self.Y)
-        for i in range(len(self.Y)):
-            proba = 1.0 / (1 + math.exp(-gamma - np.dot(self.X[i, :], beta)))
-            Y_pred[i] = 1.0 if proba >= 0.5 else 0.0
-        return sum(abs(self.Y - Y_pred)) / len(self.Y)
+        self.pi = n1 / n
+        self.mu1 = X[class_1].mean(axis=0)
+        self.mu0 = X[class_0].mean(axis=0)
+        centers = np.where(class_1[:, None], self.mu1, self.mu0)
+        centered = X - centers
+        self.sigma = centered.T @ centered / n
+        self.sigma += self.reg_covar * np.eye(X.shape[1])
 
-    def get_separator(self):
-        abscisse = np.linspace(min(self.X[:, -2]), max(self.X[:, -2]))
-        valeur = 0.0
-        beta = np.linalg.solve(self.sigma, self.mu1 - self.mu0)
-        temp = np.linalg.solve(self.sigma, self.mu1 + self.mu0)
-        gamma = -0.5 * np.dot((self.mu1 - self.mu0).T, temp) + math.log(
-            self.pi / (1 - self.pi),
+        try:
+            self.beta_ = np.linalg.solve(self.sigma, self.mu1 - self.mu0)
+            temporary = np.linalg.solve(self.sigma, self.mu1 + self.mu0)
+        except np.linalg.LinAlgError as error:
+            raise ValueError(
+                'LDA covariance is singular; increase reg_covar.',
+            ) from error
+
+        self.gamma_ = float(
+            -0.5 * (self.mu1 - self.mu0) @ temporary
+            + np.log(self.pi / (1.0 - self.pi))
         )
-        ordonnee = (valeur + gamma + beta[-2] * abscisse) / (-beta[-1])
-        return abscisse, ordonnee
+        self._set_training_data(X, y)
+        return self
+
+    def decision_function(self, X):
+        X = self._validate_prediction_data(X)
+        return self.gamma_ + X @ self.beta_
+
+    def get_separator(self, X=None):
+        X = self._resolve_plot_features(X)
+        return self._linear_separator(
+            X,
+            intercept=self.gamma_,
+            coefficients=self.beta_,
+        )
 
 
-if __name__ == "__main__":
-    my_classifier = LDA()
-    my_classifier.main()
+if __name__ == '__main__':
+    run_cli(LDA)
